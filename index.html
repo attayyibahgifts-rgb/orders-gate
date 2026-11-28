@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f766e">
+<meta name="robots" content="noindex">
+<title>إدارة الطلبات</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230f766e'/%3E%3Cpath d='M8 11l8-4 8 4v10l-8 4-8-4z' fill='none' stroke='white' stroke-width='2'/%3E%3C/svg%3E">
+<style>
+  :root {
+    --bg: #f4f6f5; --surface: #ffffff; --text: #17201d; --muted: #5f6d68;
+    --primary: #0f766e; --primary-ink: #ffffff; --track: #e3e9e7; --line: #e3e9e7;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #0f1412; --surface: #171e1b; --text: #e6ece9; --muted: #9aa8a3;
+            --primary: #14b8a6; --primary-ink: #04201c; --track: #26302c; --line: #26302c; }
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: var(--bg); color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", Tahoma, "Noto Sans Arabic", sans-serif;
+    display: grid; place-items: center; padding: 16px;
+  }
+  .card {
+    width: min(420px, 100%); background: var(--surface); border: 1px solid var(--line);
+    border-radius: 20px; padding: 36px 28px 30px; text-align: center;
+    box-shadow: 0 10px 40px rgba(0,0,0,.06);
+  }
+  .logo {
+    width: 64px; height: 64px; margin: 0 auto 22px; border-radius: 16px;
+    background: var(--primary); display: grid; place-items: center;
+  }
+  .logo svg { width: 34px; height: 34px; }
+  .spinner {
+    width: 34px; height: 34px; margin: 0 auto 18px; border-radius: 50%;
+    border: 3px solid var(--track); border-top-color: var(--primary);
+    animation: spin .9s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  h1 { font-size: 20px; margin: 0; font-weight: 700; }
+  .en { margin: 4px 0 0; font-size: 14px; color: var(--muted); direction: ltr; }
+  .bar { height: 6px; background: var(--track); border-radius: 99px; overflow: hidden; margin: 22px 0 18px; }
+  .bar i { display: block; height: 100%; width: 0; background: var(--primary); border-radius: 99px; transition: width .6s ease; }
+  .sub { font-size: 13px; color: var(--muted); margin: 0; line-height: 1.7; }
+  .sub span { display: block; direction: ltr; }
+  .retry { display: none; margin-top: 20px; }
+  .retry.show { display: block; }
+  .retry p { font-size: 13px; color: var(--muted); margin: 0 0 10px; }
+  button {
+    font: inherit; font-size: 14px; font-weight: 600; cursor: pointer;
+    background: var(--primary); color: var(--primary-ink); border: 0; border-radius: 10px; padding: 10px 22px;
+  }
+  button:hover { filter: brightness(1.08); }
+  @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 2.5s; } .bar i { transition: none; } }
+</style>
+</head>
+<body>
+<main class="card" role="status" aria-live="polite">
+  <div class="logo" aria-hidden="true">
+    <svg viewBox="0 0 32 32"><path d="M6 10.5l10-5 10 5v11l-10 5-10-5z M6 10.5l10 5 10-5 M16 15.5v11" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg>
+  </div>
+  <div class="spinner" aria-hidden="true"></div>
+  <h1>جارٍ التحميل لأول مرة…</h1>
+  <p class="en">Loading for the first time…</p>
+  <div class="bar" aria-hidden="true"><i id="bar"></i></div>
+  <p class="sub">لحظات وننقلك تلقائياً.<span>Just a moment, you'll be redirected automatically.</span></p>
+  <div class="retry" id="retry">
+    <p>يستغرق الأمر وقتاً أطول من المعتاد. · Taking longer than usual.</p>
+    <button type="button" id="retryBtn">إعادة المحاولة · Retry</button>
+  </div>
+</main>
+<script>
+(function () {
+  var APP = 'https://orders-manager-jwvb.onrender.com/';
+  var POLL_MS = 2000, SLOW_MS = 90000;
+  var start = Date.now(), done = false, timer = null, slowShown = false;
+  var bar = document.getElementById('bar');
+
+  // Progress bar eases toward 92% and only fills when the app is ready.
+  function tick() {
+    if (done) return;
+    var s = (Date.now() - start) / 1000;
+    bar.style.width = (92 * (1 - Math.exp(-s / 18))).toFixed(1) + '%';
+    if (!slowShown && Date.now() - start > SLOW_MS) {
+      slowShown = true;
+      document.getElementById('retry').classList.add('show');
+    }
+  }
+  setInterval(tick, 500); tick();
+
+  function go() {
+    if (done) return;
+    done = true; bar.style.width = '100%';
+    setTimeout(function () { location.replace(APP); }, 250);
+  }
+
+  // Wake the service (Render spins up on any incoming request).
+  function wake() { try { fetch(APP + 'healthz?w=' + Date.now(), { mode: 'no-cors', cache: 'no-store' }).catch(function () {}); } catch (e) {} }
+
+  // Readiness probe: the app's real stylesheet. While asleep Render answers with
+  // its own HTML page, which a cross-origin <link rel=stylesheet> rejects
+  // (onerror); once the app is up, app.css loads (onload). media=print keeps it
+  // from styling this page.
+  function probe() {
+    if (done) return;
+    var l = document.createElement('link'), settled = false;
+    l.rel = 'stylesheet'; l.media = 'print';
+    l.href = APP + 'app.css?gate=' + Date.now();
+    function finish(ok) {
+      if (settled) return; settled = true;
+      if (l.parentNode) l.parentNode.removeChild(l);
+      if (ok) go(); else schedule();
+    }
+    l.onload = function () { finish(true); };
+    l.onerror = function () { finish(false); };
+    setTimeout(function () { finish(false); }, 15000);
+    document.head.appendChild(l);
+  }
+  function schedule() { clearTimeout(timer); if (!done) timer = setTimeout(probe, POLL_MS); }
+
+  document.getElementById('retryBtn').onclick = function () {
+    start = Date.now(); slowShown = false;
+    document.getElementById('retry').classList.remove('show');
+    wake(); clearTimeout(timer); probe();
+  };
+
+  wake(); probe();
+})();
+</script>
+</body>
+</html>
